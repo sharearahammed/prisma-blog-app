@@ -1,8 +1,9 @@
-import express, { Router } from "express";
+import express, { NextFunction, Request, Response, Router } from "express";
 import { PostController } from "./post.controller";
+import authMiddleware, { UserRole } from "../../lib/middlewares/auth";
 
 const router = express.Router();
 
-router.post("/", PostController.createPost);
+router.post("/", authMiddleware(UserRole.USER), PostController.createPost);
 
 export const postRouter: Router = router;
