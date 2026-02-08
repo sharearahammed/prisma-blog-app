@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { PostService } from "./post.service";
 import { PostStatus } from "../../../generated/prisma/enums";
+import paginationSortingHelper from "../../helpers/paginationSortingHelper";
 
 const createPost = async (req: Request, res: Response) => {
   try {
@@ -40,12 +41,21 @@ const getPosts = async (req: Request, res: Response) => {
 
     const authorId = req.query.authorId as string | undefined;
 
+    const { page, limit, skip, sortBy, sortOrder } = paginationSortingHelper(
+      req.query,
+    );
+
     const posts = await PostService.getPosts({
       search: searchString,
       tags,
       isFeatured,
       status,
-      authorId
+      authorId,
+      page,
+      limit,
+      skip,
+      sortBy,
+      sortOrder,
     });
     res.status(200).json(posts);
   } catch (error) {
@@ -57,7 +67,29 @@ const getPosts = async (req: Request, res: Response) => {
   }
 };
 
+const getPostById = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    if (!id || typeof id !== "string") {
+      return res.status(400).json({
+        error: "Invalid Post ID",
+      });
+    }
+
+    const result = await PostService.getPostById(id);
+
+    res.status(200).json(result);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Failed to retrieve post",
+    });
+  }
+};
+
 export const PostController = {
   createPost,
   getPosts,
+  getPostById,
 };

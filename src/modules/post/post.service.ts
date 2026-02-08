@@ -21,12 +21,22 @@ const getPosts = async ({
   isFeatured,
   status,
   authorId,
+  page,
+  limit,
+  skip,
+  sortBy,
+  sortOrder,
 }: {
   search?: string | undefined;
   tags?: string[] | [];
   isFeatured: Boolean | undefined;
   status: PostStatus | undefined;
   authorId: string | undefined;
+  page: number;
+  limit: number;
+  skip: number;
+  sortBy: string;
+  sortOrder: string;
 }) => {
   const andConditions: PostWhereInput[] = [];
 
@@ -80,14 +90,55 @@ const getPosts = async ({
   }
 
   const posts = await prisma.post.findMany({
+    take: limit,
+    skip,
+    where: {
+      AND: andConditions,
+    },
+    orderBy: { [sortBy]: sortOrder },
+  });
+
+  const total = await prisma.post.count({
     where: {
       AND: andConditions,
     },
   });
-  return posts;
+
+  return {
+    data: posts,
+    pagination: {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+};
+
+const getPostById = async (id: string) => {
+  return await prisma.$transaction(async (tx) => {
+    await tx.post.update({
+      where: {
+        id,
+      },
+      data: {
+        views: {
+          increment: 1,
+        },
+      },
+    });
+
+    const postData = await tx.post.findUnique({
+      where: {
+        id,
+      },
+    });
+    return postData;
+  });
 };
 
 export const PostService = {
   createPost,
   getPosts,
+  getPostById,
 };

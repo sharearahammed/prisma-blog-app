@@ -6,5 +6,6 @@ const router = express.Router();
 
 router.post("/", authMiddleware(UserRole.USER), PostController.createPost);
 router.get("/", PostController.getPosts);
+router.get("/:id", PostController.getPostById);
 
 export const postRouter: Router = router;
