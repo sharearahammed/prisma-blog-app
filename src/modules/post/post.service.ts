@@ -1,4 +1,8 @@
-import { Post, PostStatus } from "../../../generated/prisma/client";
+import {
+  CommentStatus,
+  Post,
+  PostStatus,
+} from "../../../generated/prisma/client";
 import { PostWhereInput } from "../../../generated/prisma/models";
 import { prisma } from "../../lib/prisma";
 
@@ -96,6 +100,11 @@ const getPosts = async ({
       AND: andConditions,
     },
     orderBy: { [sortBy]: sortOrder },
+    include: {
+      _count: {
+        select: { comments: true },
+      },
+    },
   });
 
   const total = await prisma.post.count({
@@ -115,25 +124,108 @@ const getPosts = async ({
   };
 };
 
+const getReplies = async (tx: any, parentId: string) => {
+  const replies = await tx.comment.findMany({
+    where: {
+      parentId,
+      status: CommentStatus.APPROVED,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return Promise.all(
+    replies.map(async (reply: any) => ({
+      ...reply,
+      replies: await getReplies(tx, reply.id),
+    })),
+  );
+};
+
+// const getPostById = async (id: string) => {
+//   return await prisma.$transaction(async (tx) => {
+//     await tx.post.update({
+//       where: {
+//         id,
+//       },
+//       data: {
+//         views: {
+//           increment: 1,
+//         },
+//       },
+//     });
+
+//     const postData = await tx.post.findUnique({
+//       where: {
+//         id,
+//       },
+//       include: {
+//         comments: {
+//           where: { parentId: null, status: CommentStatus.APPROVED },
+//           orderBy: { createdAt: "desc" },
+//           include: {
+//             replies: {
+//               where: { status: CommentStatus.APPROVED },
+//               orderBy: { createdAt: "desc" },
+//               include: {
+//                 replies: {
+//                   where: { status: CommentStatus.APPROVED },
+//                   orderBy: { createdAt: "desc" },
+//                 },
+//               },
+//             },
+//           },
+//         },
+//         _count: {
+//           select: {
+//             comments: true,
+//           },
+//         },
+//       },
+//     });
+//     return postData;
+//   });
+// };
+
 const getPostById = async (id: string) => {
   return await prisma.$transaction(async (tx) => {
     await tx.post.update({
-      where: {
-        id,
-      },
+      where: { id },
       data: {
-        views: {
-          increment: 1,
+        views: { increment: 1 },
+      },
+    });
+
+    const post = await tx.post.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: { comments: true },
         },
       },
     });
 
-    const postData = await tx.post.findUnique({
+    if (!post) return null;
+
+    const comments = await tx.comment.findMany({
       where: {
-        id,
+        postId: id,
+        parentId: null,
+        status: CommentStatus.APPROVED,
       },
+      orderBy: { createdAt: "desc" },
     });
-    return postData;
+
+    const commentsWithReplies = await Promise.all(
+      comments.map(async (comment) => ({
+        ...comment,
+        replies: await getReplies(tx, comment.id),
+      })),
+    );
+
+    return {
+      ...post,
+      comments: commentsWithReplies,
+    };
   });
 };
 
