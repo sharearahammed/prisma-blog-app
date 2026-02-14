@@ -25,4 +25,10 @@ router.patch(
   CommentController.updateComment,
 );
 
+router.patch(
+  "/:commentId/moderate",
+  authMiddleware(UserRole.ADMIN),
+  CommentController.moderateComment,
+);
+
 export const commentRouter: Router = router;

@@ -188,13 +188,6 @@ const getReplies = async (tx: any, parentId: string) => {
 
 const getPostById = async (id: string) => {
   return await prisma.$transaction(async (tx) => {
-    await tx.post.update({
-      where: { id },
-      data: {
-        views: { increment: 1 },
-      },
-    });
-
     const post = await tx.post.findUnique({
       where: { id },
       include: {
@@ -204,7 +197,17 @@ const getPostById = async (id: string) => {
       },
     });
 
-    if (!post) return null;
+    if (!post) {
+      return null; // 🚫 post না থাকলে safe exit
+    }
+
+    // ✅ post আছে, এখন views increment
+    await tx.post.update({
+      where: { id },
+      data: {
+        views: { increment: 1 },
+      },
+    });
 
     const comments = await tx.comment.findMany({
       where: {
@@ -229,8 +232,141 @@ const getPostById = async (id: string) => {
   });
 };
 
+const getMyPosts = async (authorId: string) => {
+  await prisma.user.findUniqueOrThrow({
+    where: { id: authorId, status: "ACTIVE" },
+    select: {
+      id: true,
+    },
+  });
+
+  const result = await prisma.post.findMany({
+    where: { authorId },
+    orderBy: { createdAt: "desc" },
+    include: {
+      _count: {
+        select: { comments: true },
+      },
+    },
+  });
+
+  // const total = await prisma.post.aggregate({
+  //   _count: {
+  //     id: true,
+  //   },
+  //   where: { authorId },
+  // });
+
+  // return {
+  //   data: result,
+  //   total,
+  // };
+  return result;
+};
+
+const updatePost = async (
+  postId: string,
+  data: Partial<Post>,
+  authorId: string,
+  isAdmin: boolean,
+) => {
+  const postData = await prisma.post.findUniqueOrThrow({
+    where: { id: postId },
+    select: { id: true, authorId: true },
+  });
+
+  if (!isAdmin && postData.authorId !== authorId) {
+    throw new Error("Unauthorized to update this post");
+  }
+
+  if (!isAdmin) {
+    delete data.isFeatured;
+  }
+
+  return await prisma.post.update({
+    where: { id: postId },
+    data,
+  });
+};
+
+// **
+// 1. user - nijer create kora post delete korte parbe
+// 2. admin - sob post delete korte parbe
+
+const deletePost = async (
+  postId: string,
+  authorId: string,
+  isAdmin: boolean,
+) => {
+  const postData = await prisma.post.findUniqueOrThrow({
+    where: { id: postId },
+    select: { id: true, authorId: true },
+  });
+
+  if (!isAdmin && postData.authorId !== authorId) {
+    throw new Error("Unauthorized to delete this post");
+  }
+
+  // ✅ delete related comments first
+  await prisma.comment.deleteMany({
+    where: { postId },
+  });
+
+  // ✅ then delete post
+  return await prisma.post.delete({
+    where: { id: postId },
+  });
+};
+
+const getStats = async () => {
+  // postCount, publishedPost, draftPost, totalComments, totalViews
+  return await prisma.$transaction(async (tx) => {
+    const [
+      totalPosts,
+      publishedPosts,
+      draftPost,
+      archivedPost,
+      totalComments,
+
+      approvedComments,
+      totalUsers,
+      adminCount,
+      userCount,
+      totalViews,
+    ] = await Promise.all([
+      tx.post.count(),
+      tx.post.count({ where: { status: PostStatus.PUBLISHED } }),
+      tx.post.count({ where: { status: PostStatus.DRAFT } }),
+      tx.post.count({ where: { status: PostStatus.ARCHIVED } }),
+      tx.comment.count(),
+      tx.comment.count({ where: { status: CommentStatus.APPROVED } }),
+      tx.user.count(),
+      tx.user.count({ where: { role: "ADMIN" } }),
+      tx.user.count({ where: { role: "USER" } }),
+      tx.post.aggregate({ _sum: { views: true } }),
+    ]);
+
+    return {
+      totalPosts,
+      publishedPosts,
+      draftPost,
+      archivedPost,
+      totalComments,
+      approvedComments,
+      totalUsers,
+      adminCount,
+      userCount,
+      totalViews: totalViews._sum.views,
+    };
+  });
+};
+
 export const PostService = {
   createPost,
   getPosts,
   getPostById,
+  getMyPosts,
+  updatePost,
+  deletePost,
+  getStats,
 };
