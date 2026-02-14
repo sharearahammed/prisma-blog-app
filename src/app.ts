@@ -5,6 +5,7 @@ import { auth } from "./lib/auth";
 import cors from "cors";
 import { commentRouter } from "./modules/comment/comment.router";
 import errorHandeler from "./lib/middlewares/globalErrorHandeler";
+import { notFound } from "./lib/middlewares/notFound";
 
 const app: Application = express();
 
@@ -26,6 +27,7 @@ app.get("/", (req, res) => {
 app.use("/posts", postRouter);
 app.use("/comments", commentRouter);
 
+app.use(notFound);
 app.use(errorHandeler);
 
 export default app;
