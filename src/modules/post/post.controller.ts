@@ -104,7 +104,7 @@ const getMyPosts = async (req: Request, res: Response) => {
   }
 };
 
-const updatePost = async (req: Request, res: Response) => {
+const updatePost = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const author = req.user;
     const { postId } = req.params;
@@ -124,10 +124,7 @@ const updatePost = async (req: Request, res: Response) => {
     res.status(200).json(result);
   } catch (error) {
     console.error(error);
-    res.status(500).json({
-      error: "Failed to update post",
-      details: error,
-    });
+    next(error);
   }
 };
 
